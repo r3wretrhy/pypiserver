@@ -1,9 +1,11 @@
 import abc
+import collections
 import functools
 import hashlib
 import itertools
 import logging
 import os
+import threading
 import typing as t
 from pathlib import Path
 
@@ -138,15 +140,52 @@ class Backend(IBackend, abc.ABC):
 
 
 class SimpleFileBackend(Backend):
+    _digest_cache_maxsize = 4096
+
     def __init__(self, config: "Configuration"):
         super().__init__(config)
         self.roots = [Path(root).resolve() for root in config.roots]
+        self._digest_cache: "collections.OrderedDict[t.Tuple[str, str], t.Tuple[t.Tuple[int, int], str]]" = (
+            collections.OrderedDict()
+        )
+        self._digest_cache_lock = threading.Lock()
+
+    def _invalidate_digest(self, file_path: PathLike) -> None:
+        if self.hash_algo is None:
+            return
+        key = (str(file_path), self.hash_algo)
+        with self._digest_cache_lock:
+            self._digest_cache.pop(key, None)
+
+    def digest(self, pkg: PkgFile) -> t.Optional[str]:
+        if self.hash_algo is None or pkg.fn is None:
+            return None
+        try:
+            st = os.stat(pkg.fn)
+        except OSError:
+            return digest_file(pkg.fn, self.hash_algo)
+        stat_key = (st.st_size, st.st_mtime_ns)
+        cache_key = (pkg.fn, self.hash_algo)
+        with self._digest_cache_lock:
+            cached = self._digest_cache.get(cache_key)
+            if cached is not None and cached[0] == stat_key:
+                self._digest_cache.move_to_end(cache_key)
+                return cached[1]
+        digest_val = digest_file(pkg.fn, self.hash_algo)
+        with self._digest_cache_lock:
+            self._digest_cache[cache_key] = (stat_key, digest_val)
+            self._digest_cache.move_to_end(cache_key)
+            while len(self._digest_cache) > self._digest_cache_maxsize:
+                self._digest_cache.popitem(last=False)
+        return digest_val
 
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(listdir(r) for r in self.roots)
 
     def add_package(self, filename: str, stream: t.BinaryIO) -> None:
-        write_file(stream, self.roots[0].joinpath(filename))
+        dest = self.roots[0].joinpath(filename)
+        write_file(stream, dest)
+        self._invalidate_digest(dest)
 
     def remove_package(self, pkg: PkgFile) -> None:
         if pkg.fn is not None:
@@ -159,6 +198,8 @@ class SimpleFileBackend(Backend):
             except OSError:
                 log.exception("Unexpected error removing package: %s", pkg.fn)
                 raise
+            finally:
+                self._invalidate_digest(pkg.fn)
 
     def exists(self, filename: str) -> bool:
         return any(
