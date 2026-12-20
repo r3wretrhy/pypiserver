@@ -96,7 +96,14 @@ def test_guess_pkgname_and_version_asc(filename, pkgname, version):
     assert guess_pkgname_and_version(filename) == exp
 
 
-invalid_files = ["some_file", "some_file.ext", "some_wheel.whl"]
+invalid_files = [
+    "some_file",
+    "some_file.ext",
+    "some_wheel.whl",
+    "foo-1.0.zip.c.asc",
+    "foo-1.0.tar.gz.asc.asc",
+    "foo-1.0-py3-none-any.whl.asc.asc",
+]
 
 
 @pytest.mark.parametrize("filename", invalid_files)

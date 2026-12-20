@@ -92,7 +92,7 @@ def _guess_pkgname_and_version_wheel(
 def guess_pkgname_and_version(path: str) -> t.Optional[t.Tuple[str, str]]:
     path = os.path.basename(path)
     if path.endswith(".asc"):
-        path = path.rstrip(".asc")
+        path = path[:-4]
     if path.endswith(".whl"):
         return _guess_pkgname_and_version_wheel(path)
     if not _archive_suffix_rx.search(path):
