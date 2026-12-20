@@ -211,10 +211,10 @@ def update_all_packages(
         listdir(Path(r)) for r in roots
     )
 
-    skip_packages = set(ignorelist or ())
+    skip_packages = {normalize_pkgname(pkg) for pkg in (ignorelist or ())}
 
     packages = frozenset(
-        [pkg for pkg in all_packages if pkg.pkgname not in skip_packages]
+        [pkg for pkg in all_packages if pkg.pkgname_norm not in skip_packages]
     )
 
     update(packages, destdir, dry_run, stable_only)

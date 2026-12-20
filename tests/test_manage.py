@@ -274,3 +274,29 @@ def test_update_all_packages_with_blacklist(monkeypatch):
     manage.update.assert_called_once_with(  # pylint: disable=no-member
         frozenset([public_pkg_1, public_pkg_2]), destdir, dry_run, stable_only
     )
+
+
+def test_update_all_packages_ignorelist_normalizes_pep503(monkeypatch):
+    """Ignorelist matching should use PEP 503 normalized package names."""
+    public_pkg = PkgFile("requests", "1.0")
+    private_wheel = PkgFile("my_private_pkg", "1.0")
+    private_sdist = PkgFile("My.Other.Pkg", "1.0")
+
+    roots_mock = {
+        Path("/opt/pypi"): [public_pkg, private_wheel, private_sdist],
+    }
+
+    monkeypatch.setattr(manage, "listdir", lambda path: roots_mock.get(path, []))
+    monkeypatch.setattr(manage, "update", Mock(return_value=None))
+
+    update_all_packages(
+        roots=list(roots_mock.keys()),
+        destdir=None,
+        dry_run=False,
+        stable_only=True,
+        ignorelist=["my-private-pkg", "my_other_pkg"],
+    )
+
+    manage.update.assert_called_once_with(  # pylint: disable=no-member
+        frozenset([public_pkg]), None, False, True
+    )
