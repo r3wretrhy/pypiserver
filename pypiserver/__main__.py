@@ -31,7 +31,7 @@ def init_logging(
     if len(logger.handlers) == 0 and stream is not None:
         handler: logging.Handler = logging.StreamHandler(stream)
         handler.setFormatter(formatter)
-        logger.addHandler(logging.StreamHandler(stream))
+        logger.addHandler(handler)
 
     if filename:
         handler = logging.FileHandler(filename)

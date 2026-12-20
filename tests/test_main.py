@@ -198,6 +198,47 @@ def test_init_logging_with_stream(dummy_logger):
     assert dummy_logger.handlers[0].stream is sys.stdout
 
 
+def test_init_logging_stream_uses_configured_format(dummy_logger, tmp_path):
+    """Console logs must use --log-frmt, same as the log file."""
+    assert not dummy_logger.handlers
+    logfile = tmp_path / "pypi.log"
+    fmt = "FMT:%(levelname)s:%(message)s"
+    __main__.init_logging(
+        frmt=fmt,
+        stream=sys.stdout,
+        filename=str(logfile),
+        logger=dummy_logger,
+    )
+    record = logging.LogRecord(
+        name="test",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="hello",
+        args=(),
+        exc_info=None,
+    )
+    expected = "FMT:INFO:hello"
+    stream_handlers = [
+        h
+        for h in dummy_logger.handlers
+        if isinstance(h, logging.StreamHandler)
+        and not isinstance(h, logging.FileHandler)
+    ]
+    file_handlers = [
+        h for h in dummy_logger.handlers if isinstance(h, logging.FileHandler)
+    ]
+    try:
+        assert len(stream_handlers) == 1
+        assert stream_handlers[0].stream is sys.stdout
+        assert stream_handlers[0].format(record) == expected
+        assert len(file_handlers) == 1
+        assert file_handlers[0].format(record) == expected
+    finally:
+        for handler in dummy_logger.handlers:
+            handler.close()
+
+
 def test_init_logging_with_none_stream_doesnt_add_stream_handler(dummy_logger):
     assert not dummy_logger.handlers
 
